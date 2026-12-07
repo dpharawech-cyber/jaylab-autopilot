@@ -1,0 +1,38 @@
+[
+  {
+    "id": "ipad-stylus-study",
+    "name": "ปากกาจดโน้ต iPad (Stylus รุ่นยอดนิยมสำหรับนักเรียน)",
+    "category": "Study Gear",
+    "price_thb": 590,
+    "affiliate_url": "https://s.shopee.co.th/REPLACE_WITH_YOUR_LINK",
+    "append_utm": false,
+    "target_audience": "นักเรียน ม.ปลาย / นักศึกษาแพทย์ ที่จดชีทบน iPad",
+    "pain_points": [
+      "อยากได้ปากกาจดชีทแต่ไม่อยากจ่าย Apple Pencil แพงเกินงบ",
+      "กลัวหัวปากกาหน่วง เขียนไม่ลื่นเวลาจดตามอาจารย์"
+    ],
+    "key_benefits": [
+      "วางมือบนจอได้ (Palm Rejection) แรงเอียงแรเงาได้",
+      "ราคาประหยัดกว่าหลายเท่า เหมาะกับสายจดสรุป"
+    ],
+    "cta_style": "soft_pinned_comment"
+  },
+  {
+    "id": "ergonomic-stand",
+    "name": "แท่นวางโน้ตบุ๊ก/iPad ปรับระดับลดปวดคอ",
+    "category": "Desk Setup",
+    "price_thb": 390,
+    "affiliate_url": "https://s.shopee.co.th/REPLACE_WITH_YOUR_LINK",
+    "append_utm": false,
+    "target_audience": "คนอ่านหนังสือหนัก นั่งทำคอนเทนต์หรือเรียนออนไลน์วันละหลายชั่วโมง",
+    "pain_points": [
+      "ก้มอ่านชีท/iPad นานๆ แล้วปวดคอ ปวดบ่า",
+      "โต๊ะรก ไม่มีพื้นที่วางสมุดจดเพิ่ม"
+    ],
+    "key_benefits": [
+      "ปรับระดับสายตาให้ตรง ลดอาการออฟฟิศซินโดรม",
+      "พับเก็บพกไปอ่านที่คาเฟ่หรือหอสมุดได้"
+    ],
+    "cta_style": "problem_solution"
+  }
+]

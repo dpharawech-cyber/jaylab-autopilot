@@ -1,0 +1,85 @@
+{
+  "providers": {
+    "zai": {
+      "base_url": "https://api.z.ai/api/paas/v4",
+      "env_key": "ZAI_API_KEY",
+      "signup_url": "https://z.ai"
+    },
+    "zhipu_cn": {
+      "base_url": "https://open.bigmodel.cn/api/paas/v4",
+      "env_key": "ZHIPU_API_KEY",
+      "signup_url": "https://open.bigmodel.cn"
+    },
+    "openrouter": {
+      "base_url": "https://openrouter.ai/api/v1",
+      "env_key": "OPENROUTER_API_KEY",
+      "signup_url": "https://openrouter.ai"
+    },
+    "deepseek": {
+      "base_url": "https://api.deepseek.com/v1",
+      "env_key": "DEEPSEEK_API_KEY",
+      "signup_url": "https://platform.deepseek.com"
+    },
+    "groq": {
+      "base_url": "https://api.groq.com/openai/v1",
+      "env_key": "GROQ_API_KEY",
+      "signup_url": "https://console.groq.com"
+    },
+    "ollama": {
+      "base_url": "http://localhost:11434/v1",
+      "env_key": "OLLAMA_API_KEY",
+      "default_key": "ollama",
+      "signup_url": "https://ollama.com"
+    }
+  },
+  "workers": {
+    "glm-writer": {
+      "provider": "zai",
+      "model": "glm-4.5-flash",
+      "description": "Free/fast GLM-4.5-Flash worker for drafting content, hooks, captions, and Thai copy.",
+      "system": "You are a concise, creative Thai & English content writer. Follow instructions strictly and return clean output."
+    },
+    "openrouter-free": {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "description": "Free 30B Nemotron Omni model on OpenRouter for general drafting and reasoning.",
+      "system": "You are a helpful AI assistant. Respond in clear, natural Thai when asked in Thai."
+    },
+    "openrouter-heavy": {
+      "provider": "openrouter",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "description": "Free 550B Nemotron model on OpenRouter for heavy reasoning and strategy.",
+      "system": "You are a strategic analyst. Give structured, practical, concise advice."
+    },
+    "deepseek-analyst": {
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "description": "DeepSeek worker for marketing analysis, structured reasoning, and code review.",
+      "system": "You are an analytical assistant specializing in marketing strategy, data reasoning, and software engineering."
+    },
+    "deepseek-reasoner": {
+      "provider": "deepseek",
+      "model": "deepseek-reasoner",
+      "description": "DeepSeek R1/reasoner for deep multi-step logic and complex planning.",
+      "system": "Think carefully step by step and give a well-structured, concise final answer."
+    },
+    "groq-fast": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "description": "Ultra-fast free-tier Groq worker (Qwen 3.8 27B) for Thai copy, summaries, and classification.",
+      "system": "You are a fast, accurate assistant. Respond concisely in the user's language."
+    },
+    "groq-smart": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "description": "Free-tier Groq 120B worker for marketing analysis, planning, and coding.",
+      "system": "You are a sharp marketing and engineering analyst. Be concise and actionable."
+    },
+    "local-ollama": {
+      "provider": "ollama",
+      "model": "qwen2.5:7b",
+      "description": "100% offline local worker via Ollama.",
+      "system": "You are a helpful local AI assistant."
+    }
+  }
+}

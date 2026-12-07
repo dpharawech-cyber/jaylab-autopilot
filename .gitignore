@@ -1,0 +1,13 @@
+# NEVER commit secrets or local logs/caches
+.env
+*.env
+.env.*
+!.env.example
+
+__pycache__/
+*.pyc
+output/
+data/shopee_feed*
+data/sample_feed.py
+data/fetch_feed.py
+data/top_picks.json

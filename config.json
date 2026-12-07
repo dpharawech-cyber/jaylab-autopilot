@@ -1,0 +1,15 @@
+{
+  "brand_name": "JayLab",
+  "brand_voice": "เพจ JayLab — สไตล์ห้องทดลองคัดของดี มีเหตุผล เป็นกันเอง วิเคราะห์สเปก เทียบความคุ้มค่า และคัดจากรีวิวผู้ใช้จริงก่อนป้ายยา (ห้ามแต่งเรื่องว่าลองใช้เองถ้าไม่ได้ระบุว่าลองจริง)",
+  "disclosure_text": "หมายเหตุ: ลิงก์สินค้าเป็น Affiliate Link (JayLab อาจได้รับค่าคอมมิชชันเล็กน้อยโดยไม่เพิ่มราคาสินค้า)",
+  "workers": {
+    "strategist": "groq-smart",
+    "short_script": "glm-writer",
+    "social_post": "openrouter-heavy",
+    "reviewer": "groq-fast"
+  },
+  "default_formats": [
+    "tiktok_script",
+    "facebook_post"
+  ]
+}

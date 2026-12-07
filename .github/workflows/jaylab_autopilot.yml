@@ -1,0 +1,59 @@
+name: JayLab Shopee Affiliate Autopilot
+
+on:
+  schedule:
+    # 11:30 ICT (04:30 UTC) and 19:30 ICT (12:30 UTC) every day
+    - cron: "30 4,12 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run only (do not post to Facebook)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: write
+
+jobs:
+  autopilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run JayLab Autopilot
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          SHOPEE_AFFILIATE_ID: ${{ secrets.SHOPEE_AFFILIATE_ID }}
+          SHOPEE_DATAFEED_URL: ${{ secrets.SHOPEE_DATAFEED_URL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python -u autopilot.py --max-mb 120 --dry-run
+          else
+            python -u autopilot.py --max-mb 120 --publish
+          fi
+
+      - name: Commit updated posted_history.json
+        if: ${{ inputs.dry_run != 'true' }}
+        run: |
+          git config user.name "jaylab-autopilot[bot]"
+          git config user.email "jaylab-autopilot[bot]@users.noreply.github.com"
+          git add data/posted_history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: record posted product [skip ci]"
+            git push
+          fi
