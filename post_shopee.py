@@ -31,8 +31,30 @@ if hasattr(sys.stderr, "reconfigure"):
 
 sys.path.insert(0, str(SUBAI_DIR))
 import subai  # type: ignore  # noqa: E402
+import card_maker  # noqa: E402
 import fb_poster  # noqa: E402
 import feed_picker  # noqa: E402
+
+COPY_STYLES: dict[str, str] = {
+    "lab_review": (
+        "สไตล์ 'ห้องทดลองสรุปให้' (เหมือนคนลองเทียบข้อมูลจริงแล้วเล่าให้เพื่อนฟัง):\n"
+        "- เปิดด้วย 1 ประโยคที่สะดุดใจ เช่น ตั้งคำถามกับตัวเลขยอดขายหรือราคาโปร\n"
+        "- สรุปเป็นย่อหน้าสั้นๆ 2-3 ย่อหน้า (ห้ามใช้รายการ ✅ ซ้ำๆ เกิน 2 ข้อ) เล่าทั้ง 'จุดที่คุ้มจริง' และแทรก 'ข้อสังเกต/เหมาะกับใคร' 1 ข้อแบบตรงไปตรงมาเพื่อให้คนเชื่อถือ\n"
+        "- อ่านง่าย เหมือนคนพิมพ์เล่าเองบน Facebook"
+    ),
+    "deal_alert": (
+        "สไตล์ 'แจ้งพิกัดดีลคุ้มแบบกระชับ' (สั้น อ่านจบใน 5 วินาที):\n"
+        "- เปิดด้วยตัวเลขราคาเต็มเทียบราคาลด หรือจุดเด่นที่ทำให้คนซื้อซ้ำเยอะ\n"
+        "- เล่าเหตุผลสั้นๆ แค่ 3-4 บรรทัด (ห้ามยาว ห้ามเยิ่นเย้อ)\n"
+        "- น้ำเสียงจริงใจ ไม่ใช้คำโฆษณาเวอร์อย่าง 'ระดับพรีเมียม' หรือ 'ห้ามพลาดเด็ดขาด'"
+    ),
+    "pain_point_story": (
+        "สไตล์ 'เล่าจากปัญหาใกล้ตัว':\n"
+        "- เปิดด้วยสถานการณ์น่าหงุดหงิดที่คนเจอบ่อยในชีวิตประจำวัน 1-2 บรรทัด\n"
+        "- เล่าว่าไอเทมนี้ช่วยแก้ตรงจุดนั้นยังไงโดยอ้างอิงเฉพาะข้อมูลที่มีจริง\n"
+        "- ใส่เหตุผลว่าทำไมตัวนี้ถึงน่ากด (คะแนนรีวิว / ยอดขาย / ร้าน Official หรือร้านแนะนำ)"
+    ),
+}
 
 
 def try_fetch_og_metadata(url: str) -> dict[str, str]:
@@ -80,40 +102,54 @@ def draft_fb_post(
     note: str | None,
     link_mode: str,
     worker_name: str | None,
+    style: str = "lab_review",
 ) -> dict[str, Any]:
-    """Generate a Facebook Page post draft and optional first-comment text."""
+    """Generate a natural Facebook Page post draft, Deal Card headline, and first-comment text."""
     subai.load_dotenv(ROOT_DIR / ".env")
     subai.load_dotenv(ROOT_DIR.parent / "ai-team-cli" / ".env")
     subai_cfg = subai.load_config(SUBAI_DIR / "workers.json")
     app_cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
 
     worker = worker_name or app_cfg["workers"]["social_post"]
+    style_guide = COPY_STYLES.get(style, COPY_STYLES["lab_review"])
     cta_instruction = (
-        "ปิดโพสต์ด้วย Soft CTA ชวนไปกดพิกัดในคอมเมนต์แรก (เช่น 'พิกัดร้านแท้แปะไว้ให้ในคอมเมนต์แรกแล้วนะครับ 👇') ห้ามใส่ URL ในแคปชัน"
+        "ปิดท้ายอย่างเป็นธรรมชาติชวนไปเช็กโปร/กดพิกัดในคอมเมนต์แรก (เช่น 'แปะพิกัดร้านแท้ไว้ให้ในคอมเมนต์แรก เผื่อใครอยากลองกดเช็กโค้ดลดเพิ่มครับ 👇') ห้ามใส่ URL ในแคปชัน"
         if link_mode == "comment"
-        else "ปิดโพสต์ด้วย Soft CTA พร้อมวางคำว่า {{AFFILIATE_LINK}} ไว้ 1 จุด"
+        else "ปิดด้วย CTA ชวนเช็กโปรพร้อมวาง {{AFFILIATE_LINK}} ไว้ 1 จุด"
     )
 
     prompt = (
         f"โทนเสียงแบรนด์: {app_cfg['brand_voice']}\n"
         f"สินค้า Shopee: {title}\n"
         f"ราคาอ้างอิง: {price or 'ไม่ระบุ'}\n"
-        f"จุดเด่น/หมายเหตุจากเจ้าของเพจ: {note or 'เน้นความคุ้มค่า ใช้งานได้จริง รีวิวดี'}\n\n"
-        "คำสั่ง: เขียนโพสต์ Facebook Page ภาษาไทยที่น่าอ่าน น่ากดแชร์ (ห้ามเว่อร์เกินจริง และห้ามแต่งตัวเลขสเปกที่ไม่ปรากฏในข้อมูล):\n"
-        "- ห้ามใส่หัวข้อกำกับโครงสร้างอย่างคำว่า 'Hook:', 'ปัญหา:', 'Soft CTA:' ลงในข้อความโพสต์ ให้เขียนไหลลื่นเหมือนคนโพสต์จริง\n"
-        "- เปิดด้วย 1-2 บรรทัดแรกที่ดึงดูดใจและตรงกับปัญหาผู้ใช้\n"
-        "- สรุปจุดเด่นที่สำคัญ 3-4 ข้อสั้นๆ อ่านง่าย (อ้างอิงเฉพาะข้อมูลที่มีจริงเท่านั้น)\n"
-        f"- {cta_instruction}\n"
-        "- ใส่แฮชแท็ก 3-5 คำท้ายโพสต์"
+        f"ข้อมูลสินค้า: {note or 'เน้นความคุ้มค่า ใช้งานได้จริง รีวิวดี'}\n\n"
+        f"รูปแบบการเขียนรอบนี้:\n{style_guide}\n\n"
+        "ข้อบังคับสำคัญ:\n"
+        "1. บรรทัดแรกสุดให้ขึ้นต้นด้วย `CARD_HEADLINE: ` ตามด้วยพาดหัวสั้นๆ 4-7 คำสำหรับใส่บนรูปโปรโมท (อ่านปุ๊บรู้เลยว่าคืออะไรและคุ้มยังไง)\n"
+        "2. ตั้งแต่บรรทัดที่ 2 เป็นต้นไปให้เขียนตัวแคปชัน Facebook จริง\n"
+        "3. ห้ามใส่คำกำกับโครงสร้างอย่าง 'Hook:', 'ปัญหา:', 'Soft CTA:' และห้ามแต่งตัวเลขสเปกที่ไม่ปรากฏในข้อมูล\n"
+        "4. ห้ามอ้างว่าสินค้าเป็นของแบรนด์ JayLab (ให้เขียนในฐานะผู้คัดเลือก/แนะนำสินค้าเท่านั้น) และห้ามเปลี่ยนประเภทของร้าน (เช่น Preferred shop ห้ามเขียนเป็น Official shop)\n"
+        f"5. {cta_instruction}\n"
+        "6. ปิดท้ายด้วยแฮชแท็ก 3-4 คำพอ"
     )
 
-    res = subai.run_worker_task(subai_cfg, worker_name=worker, prompt=prompt, temperature=0.75)
-    body = res["content"].strip()
-    disclosure = app_cfg.get("disclosure_text", "")
+    res = subai.run_worker_task(subai_cfg, worker_name=worker, prompt=prompt, temperature=0.8)
+    raw = res["content"].strip()
 
+    card_headline = title[:42]
+    lines = raw.splitlines()
+    if lines and lines[0].strip().upper().startswith("CARD_HEADLINE:"):
+        card_headline = lines[0].split(":", 1)[1].strip().strip('"').strip("'")
+        body = "\n".join(lines[1:]).strip()
+    else:
+        body = raw
+
+    disclosure = app_cfg.get("disclosure_text", "")
     if link_mode == "comment":
         caption = body.replace("{{AFFILIATE_LINK}}", "").strip()
-        first_comment = f"พิกัดสินค้า Shopee ของแท้กดตรงนี้เลยครับ 👇\n{url}\n\n({disclosure})"
+        first_comment = (
+            f"พิกัดร้านแท้ Shopee เช็กราคา/เก็บโค้ดลดเพิ่มตรงนี้ได้เลยครับ 👇\n{url}\n\n({disclosure})"
+        )
     else:
         if "{{AFFILIATE_LINK}}" in body:
             caption = body.replace("{{AFFILIATE_LINK}}", url)
@@ -126,6 +162,8 @@ def draft_fb_post(
     return {
         "shopee_url": url,
         "title": title,
+        "style": style,
+        "card_headline": card_headline,
         "link_mode": link_mode,
         "worker": worker,
         "model": res["model"],

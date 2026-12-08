@@ -32,6 +32,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Thai fonts for Deal Card rendering
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-thai-tlwg > /dev/null
+          which google-chrome || which chromium || true
+
       - name: Run JayLab Autopilot
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}

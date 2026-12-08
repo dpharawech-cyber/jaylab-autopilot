@@ -28,6 +28,14 @@ LOG_DIR = ROOT_DIR / "output" / "autopilot_logs"
 BLOCKED_KEYWORDS = [
     "กางเกงใน", "บ็อกเซอร์", "ยกทรง", "ชุดชั้นใน", "ถุงยาง", "เจลหล่อลื่น", "18+",
     "ยาเสพติด", "บุหรี่", "พอต", "น้ำยาบุหรี่", "เครื่องดื่มแอลกอฮอล์",
+    "ขนมแมว", "อาหารแมว", "อาหารหมา", "ถุงเท้า", "สติ๊กเกอร์", "อะไหล่มอเตอร์ไซค์",
+]
+
+PREFERRED_NICHE_KEYWORDS = [
+    "computer", "laptop", "mobile", "gadget", "electronics", "audio", "headphone",
+    "stationery", "office", "home", "kitchen", "appliance", "lamp", "light",
+    "stand", "charger", "powerbank", "keyboard", "mouse", "tablet", "ipad",
+    "ขาตั้ง", "พัดลม", "ไฟ", "สายชาร์จ", "หูฟัง", "คีย์บอร์ด", "เมาส์", "ปากกา", "กล่องจัด",
 ]
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -37,6 +45,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 sys.path.insert(0, str(SUBAI_DIR))
 import subai  # type: ignore  # noqa: E402
+import card_maker  # noqa: E402
 import fb_poster  # noqa: E402
 import feed_picker  # noqa: E402
 import post_shopee  # noqa: E402
@@ -82,8 +91,8 @@ def pick_next_product(
                 continue
             scored = feed_picker.score_product(
                 row,
-                min_price=49.0,
-                max_price=990.0,
+                min_price=99.0,
+                max_price=890.0,
                 min_sold=500,
                 min_rating=4.85,
             )
@@ -93,6 +102,9 @@ def pick_next_product(
                 continue
             if not is_brand_safe(scored["title"], scored["category"]):
                 continue
+            niche_text = f"{scored['title']} {scored['category']}".lower()
+            if any(k in niche_text for k in PREFERRED_NICHE_KEYWORDS):
+                scored["score"] = round(scored["score"] * 1.45, 4)
             scored["affiliate_link"] = feed_picker.build_affiliate_link(scored["product_link"], affiliate_id)
             candidates.append(scored)
             if len(candidates) > 400:
@@ -105,8 +117,8 @@ def pick_next_product(
     return candidates[0]
 
 
-def draft_with_fallback(item: dict[str, Any]) -> dict[str, Any]:
-    """Draft Facebook post trying preferred workers in order until one succeeds."""
+def draft_with_fallback(item: dict[str, Any], style: str) -> dict[str, Any]:
+    """Draft Facebook post trying preferred workers in order, then render Deal Card image."""
     price_str = (
         f"{item['sale_price']:.0f} บาท (ลด {item['discount_percentage']}% จาก {item['price']:.0f} บาท)"
         if item.get("discount_percentage")
@@ -127,8 +139,12 @@ def draft_with_fallback(item: dict[str, Any]) -> dict[str, Any]:
                 note=note_str,
                 link_mode="comment",
                 worker_name=worker,
+                style=style,
             )
-            draft["image"] = item["image_link"]
+            card_path = ROOT_DIR / "output" / "cards" / f"{item['itemid']}.png"
+            rendered = card_maker.render_deal_card(item, draft.get("card_headline", ""), card_path)
+            draft["image"] = str(rendered) if rendered else item["image_link"]
+            draft["card_rendered"] = bool(rendered)
             return draft
         except Exception as exc:  # noqa: BLE001
             last_err = exc
@@ -174,8 +190,10 @@ def main() -> int:
     item = pick_next_product(feed_url, aff_id, posted_ids, max_mb=args.max_mb)
     print(f"Selected: [{item['sale_price']:.0f} THB | sold={item['item_sold']:,} | ★{item['item_rating']} | {item['shop_type']}] {item['title']}")
 
-    print("[2/3] Drafting JayLab Facebook post...")
-    draft = draft_with_fallback(item)
+    styles = list(post_shopee.COPY_STYLES.keys())
+    style = styles[len(history.get("history", [])) % len(styles)]
+    print(f"[2/3] Drafting JayLab Facebook post (style={style}) + Deal Card...")
+    draft = draft_with_fallback(item, style=style)
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
