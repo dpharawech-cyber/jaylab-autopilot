@@ -141,6 +141,8 @@ def main() -> int:
     parser.add_argument("--max-mb", type=int, default=120, help="MB to stream from Shopee Datafeed")
     parser.add_argument("--publish", action="store_true", help="Actually publish to JayLab Facebook Page")
     parser.add_argument("--dry-run", action="store_true", help="Draft only without publishing or recording history")
+    parser.add_argument("--cooldown-hours", type=float, default=5.0, help="Skip publish if last post was within N hours")
+    parser.add_argument("--force", action="store_true", help="Bypass cooldown check")
     args = parser.parse_args()
 
     aff_id = os.environ.get("SHOPEE_AFFILIATE_ID", "").strip()
@@ -149,6 +151,23 @@ def main() -> int:
     feed_url = os.environ.get("SHOPEE_DATAFEED_URL", feed_picker.DEFAULT_FEED_URL).strip()
 
     history = load_history()
+    if args.publish and not args.dry_run and not args.force and args.cooldown_hours > 0:
+        hist_entries = history.get("history", [])
+        if hist_entries:
+            last_ts_raw = hist_entries[-1].get("posted_at", "")
+            if last_ts_raw:
+                try:
+                    last_ts = dt.datetime.fromisoformat(last_ts_raw)
+                    now_ts = dt.datetime.now(last_ts.tzinfo or dt.timezone.utc)
+                    elapsed_hrs = (now_ts - last_ts).total_seconds() / 3600.0
+                    if elapsed_hrs < args.cooldown_hours:
+                        print(
+                            f"Cooldown active: last post was {elapsed_hrs:.2f}h ago (< {args.cooldown_hours}h). "
+                            "Skipping duplicate publish."
+                        )
+                        return 0
+                except ValueError:
+                    pass
     posted_ids = set(history.get("posted_itemids", []))
 
     print(f"[1/3] Scanning Shopee feed (up to {args.max_mb} MB), skipping {len(posted_ids)} posted items...")

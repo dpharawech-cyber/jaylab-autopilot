@@ -2,8 +2,9 @@ name: JayLab Shopee Affiliate Autopilot
 
 on:
   schedule:
-    # 11:30 ICT (04:30 UTC) and 19:30 ICT (12:30 UTC) every day
-    - cron: "30 4,12 * * *"
+    # Off-peak backup cron: 11:47 ICT (04:47 UTC) and 19:47 ICT (12:47 UTC)
+    # Primary exact-time trigger comes from Google Apps Script / external cron at 11:30 & 19:30 ICT.
+    - cron: "47 4,12 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
