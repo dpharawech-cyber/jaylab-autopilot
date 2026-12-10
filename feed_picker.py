@@ -82,6 +82,12 @@ def score_product(row: dict[str, str], min_price: float, max_price: float, min_s
     if not title or not product_link or not image_link:
         return None
 
+    extra_images = [image_link]
+    for col in ("additional_image_link", "image_link_3", "image_link_4", "image_link_5", "image_link_6"):
+        val = (row.get(col) or "").strip()
+        if val and val not in extra_images:
+            extra_images.append(val)
+
     is_official = row.get("is_official_shop") == "Official shop"
     is_preferred = row.get("is_preferred_shop") == "Preferred shop"
     shop_bonus = 1.25 if is_official else (1.12 if is_preferred else 1.0)
@@ -106,6 +112,7 @@ def score_product(row: dict[str, str], min_price: float, max_price: float, min_s
         "shop_name": (row.get("shop_name") or "").strip(),
         "shop_type": "Official" if is_official else ("Preferred" if is_preferred else "Standard"),
         "image_link": image_link,
+        "images": extra_images[:5],
         "product_link": product_link,
         "description": (row.get("description") or "").strip()[:500],
         "score": round(score, 4),

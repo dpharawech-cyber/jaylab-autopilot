@@ -114,6 +114,45 @@ def pick_next_product(
     if not candidates:
         raise RuntimeError("No eligible unposted products found in scanned feed slice.")
     candidates.sort(key=lambda x: x["score"], reverse=True)
+    return candidates[:10]
+
+
+def pick_best_with_claude(candidates: list[dict[str, Any]]) -> dict[str, Any]:
+    """Use Claude (if ANTHROPIC_API_KEY is set) as Editor-in-Chief to pick 1 of top 10."""
+    if not os.environ.get("ANTHROPIC_API_KEY", "").strip() or len(candidates) <= 1:
+        return candidates[0]
+
+    subai_cfg = subai.load_config(post_shopee.SUBAI_DIR / "workers.json")
+    summary_lines = []
+    for idx, c in enumerate(candidates):
+        summary_lines.append(
+            f"[{idx}] {c['title'][:90]} | หมวด: {c['category']} | "
+            f"ราคา {c['sale_price']:.0f}บ. (ลด {c['discount_percentage']}%) | "
+            f"ขายแล้ว {c['item_sold']:,} | ★{c['item_rating']} | ร้าน {c['shop_type']} ({c['shop_name']})"
+        )
+    prompt = (
+        "คุณคือบรรณาธิการเพจ JayLab ('ห้องทดลองคัดของดี วิเคราะห์สเปก & รีวิวก่อนป้ายยา')\n"
+        "จากสินค้าขายดี 10 ตัวเลือกนี้ จงเลือกเพียง **1 ชิ้น** ที่:\n"
+        "1) ตรงจริตคนไทยและภาพลักษณ์เพจ JayLab ที่สุด (Gadget, อุปกรณ์คอม/เรียน, ของใช้บ้าน/หอพักอัจฉริยะ ที่ดูมีเหตุผลในการรีวิว)\n"
+        "2) มีแนวโน้มคนหยุดอ่านและกดซื้อผ่านคอมเมนต์สูงสุด\n\n"
+        + "\n".join(summary_lines)
+        + '\n\nตอบกลับเป็น JSON object เท่านั้น: {"index": 0, "reason": "เหตุผลสั้นๆ"}'
+    )
+    for worker in ["claude-fast", "claude-copywriter"]:
+        try:
+            res = subai.run_worker_task(subai_cfg, worker_name=worker, prompt=prompt, max_tokens=200)
+            raw = res["content"].strip()
+            import re
+            m = re.search(r"\{[\s\S]*\}", raw)
+            if m:
+                data = json.loads(m.group(0))
+                idx = int(data.get("index", 0))
+                if 0 <= idx < len(candidates):
+                    chosen = candidates[idx]
+                    chosen["editor_reason"] = str(data.get("reason", ""))
+                    return chosen
+        except Exception:  # noqa: BLE001
+            continue
     return candidates[0]
 
 
@@ -130,7 +169,7 @@ def draft_with_fallback(item: dict[str, Any], style: str) -> dict[str, Any]:
         f"รายละเอียด: {item.get('description', '')[:250]}"
     )
     last_err: Exception | None = None
-    for worker in ["groq-smart", "groq-fast", "openrouter-heavy", "glm-writer"]:
+    for worker in ["claude-copywriter", "claude-fast", "groq-smart", "groq-fast", "openrouter-heavy", "glm-writer"]:
         try:
             draft = post_shopee.draft_fb_post(
                 url=item["affiliate_link"],
@@ -153,6 +192,7 @@ def draft_with_fallback(item: dict[str, Any], style: str) -> dict[str, Any]:
 
 def main() -> int:
     subai.load_dotenv(ROOT_DIR / ".env")
+    subai.load_dotenv(ROOT_DIR.parent / "ai-team-cli" / ".env")
     parser = argparse.ArgumentParser(prog="autopilot", description="JayLab scheduled affiliate autopilot")
     parser.add_argument("--max-mb", type=int, default=120, help="MB to stream from Shopee Datafeed")
     parser.add_argument("--publish", action="store_true", help="Actually publish to JayLab Facebook Page")
@@ -187,7 +227,10 @@ def main() -> int:
     posted_ids = set(history.get("posted_itemids", []))
 
     print(f"[1/3] Scanning Shopee feed (up to {args.max_mb} MB), skipping {len(posted_ids)} posted items...")
-    item = pick_next_product(feed_url, aff_id, posted_ids, max_mb=args.max_mb)
+    top_candidates = pick_next_product(feed_url, aff_id, posted_ids, max_mb=args.max_mb)
+    item = pick_best_with_claude(top_candidates)
+    if item.get("editor_reason"):
+        print(f"Claude Editor Pick: {item['editor_reason']}")
     print(f"Selected: [{item['sale_price']:.0f} THB | sold={item['item_sold']:,} | ★{item['item_rating']} | {item['shop_type']}] {item['title']}")
 
     styles = list(post_shopee.COPY_STYLES.keys())

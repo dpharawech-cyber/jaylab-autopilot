@@ -25,6 +25,13 @@
       "env_key": "GROQ_API_KEY",
       "signup_url": "https://console.groq.com"
     },
+    "anthropic": {
+      "api_type": "anthropic",
+      "base_url": "https://api.anthropic.com/v1",
+      "env_key": "ANTHROPIC_API_KEY",
+      "anthropic_version": "2026-10-21",
+      "signup_url": "https://console.anthropic.com"
+    },
     "ollama": {
       "base_url": "http://localhost:11434/v1",
       "env_key": "OLLAMA_API_KEY",
@@ -33,6 +40,18 @@
     }
   },
   "workers": {
+    "claude-copywriter": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "description": "Claude Sonnet 5.5 for natural Thai copywriting, product selection, and video scripts.",
+      "system": "You are a sharp, authentic Thai product curator and copywriter for JayLab. Write natural, trustworthy Thai without robotic bullet spam."
+    },
+    "claude-fast": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "description": "Claude Haiku 5.5 for fast, low-cost Thai classification, ranking, and summaries.",
+      "system": "You are a concise, fast Thai & English assistant."
+    },
     "glm-writer": {
       "provider": "zai",
       "model": "glm-4.5-flash",

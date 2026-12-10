@@ -61,6 +61,8 @@ def http_json(
     payload: dict[str, Any] | None = None,
     timeout: int = 120,
     retries: int = 3,
+    extra_headers: dict[str, str] | None = None,
+    use_bearer: bool = True,
 ) -> dict[str, Any]:
     """Perform a GET or POST JSON request with automatic retry on transient 429/5xx."""
     import time
@@ -69,8 +71,10 @@ def http_json(
         "Content-Type": "application/json",
         "User-Agent": "subai-cli/1.0",
     }
-    if api_key:
+    if api_key and use_bearer:
         headers["Authorization"] = f"Bearer {api_key}"
+    if extra_headers:
+        headers.update(extra_headers)
     if "openrouter.ai" in url:
         headers["HTTP-Referer"] = "https://localhost/subai-cli"
         headers["X-Title"] = "subai-cli"
@@ -127,12 +131,42 @@ def run_worker_task(
 
     model = model_override or w["model"]
     system_msg = system_override if system_override is not None else w.get("system", "")
+
+    if p_cfg.get("api_type") == "anthropic":
+        payload: dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens or 1500,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if system_msg:
+            payload["system"] = system_msg
+        url = p_cfg["base_url"].rstrip("/") + "/messages"
+        res = http_json(
+            url,
+            api_key,
+            payload=payload,
+            use_bearer=False,
+            extra_headers={
+                "x-api-key": api_key,
+                "anthropic-version": p_cfg.get("anthropic_version", "2026-10-21"),
+            },
+        )
+        blocks = res.get("content") or []
+        content = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        return {
+            "worker": worker_name,
+            "provider": provider_name,
+            "model": res.get("model", model),
+            "content": content,
+            "usage": res.get("usage", {}),
+        }
+
     messages = []
     if system_msg:
         messages.append({"role": "system", "content": system_msg})
     messages.append({"role": "user", "content": prompt})
 
-    payload: dict[str, Any] = {
+    payload = {
         "model": model,
         "messages": messages,
         "temperature": temperature,
@@ -179,7 +213,19 @@ def cmd_models(cfg: dict[str, Any], args: argparse.Namespace) -> int:
         return 1
 
     url = p_cfg["base_url"].rstrip("/") + "/models"
-    data = http_json(url, api_key, payload=None)
+    if p_cfg.get("api_type") == "anthropic":
+        data = http_json(
+            url,
+            api_key,
+            payload=None,
+            use_bearer=False,
+            extra_headers={
+                "x-api-key": api_key,
+                "anthropic-version": p_cfg.get("anthropic_version", "2026-10-21"),
+            },
+        )
+    else:
+        data = http_json(url, api_key, payload=None)
     models = data.get("data", [])
     if args.free:
         models = [
