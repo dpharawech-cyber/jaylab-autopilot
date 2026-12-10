@@ -49,6 +49,7 @@ import card_maker  # noqa: E402
 import fb_poster  # noqa: E402
 import feed_picker  # noqa: E402
 import post_shopee  # noqa: E402
+import reel_maker  # noqa: E402
 
 
 def load_history() -> dict[str, Any]:
@@ -169,6 +170,7 @@ def draft_with_fallback(item: dict[str, Any], style: str) -> dict[str, Any]:
         f"รายละเอียด: {item.get('description', '')[:250]}"
     )
     last_err: Exception | None = None
+    img_urls = item.get("images") or [item["image_link"]]
     for worker in ["claude-copywriter", "claude-fast", "groq-smart", "groq-fast", "openrouter-heavy", "glm-writer"]:
         try:
             draft = post_shopee.draft_fb_post(
@@ -179,9 +181,15 @@ def draft_with_fallback(item: dict[str, Any], style: str) -> dict[str, Any]:
                 link_mode="comment",
                 worker_name=worker,
                 style=style,
+                image_urls=img_urls,
             )
             card_path = ROOT_DIR / "output" / "cards" / f"{item['itemid']}.png"
-            rendered = card_maker.render_deal_card(item, draft.get("card_headline", ""), card_path)
+            rendered = card_maker.render_deal_card(
+                item,
+                draft.get("card_headline", ""),
+                card_path,
+                badge_text=draft.get("card_badge", ""),
+            )
             draft["image"] = str(rendered) if rendered else item["image_link"]
             draft["card_rendered"] = bool(rendered)
             return draft
@@ -199,6 +207,7 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Draft only without publishing or recording history")
     parser.add_argument("--cooldown-hours", type=float, default=5.0, help="Skip publish if last post was within N hours")
     parser.add_argument("--force", action="store_true", help="Bypass cooldown check")
+    parser.add_argument("--mode", choices=["auto", "photo", "reel"], default="photo", help="auto=photo at 11:30 & reel at 19:30 ICT")
     args = parser.parse_args()
 
     aff_id = os.environ.get("SHOPEE_AFFILIATE_ID", "").strip()
@@ -235,25 +244,56 @@ def main() -> int:
 
     styles = list(post_shopee.COPY_STYLES.keys())
     style = styles[len(history.get("history", [])) % len(styles)]
-    print(f"[2/3] Drafting JayLab Facebook post (style={style}) + Deal Card...")
+
+    bkk_hour = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=7)).hour
+    target_mode = ("reel" if bkk_hour >= 17 else "photo") if args.mode == "auto" else args.mode
+
+    print(f"[2/3] Drafting JayLab Facebook post (style={style}, mode={target_mode})...")
     draft = draft_with_fallback(item, style=style)
+
+    reel_info = None
+    if target_mode == "reel":
+        try:
+            mp4_path = ROOT_DIR / "output" / "reels" / f"{item['itemid']}.mp4"
+            reel_info = reel_maker.render_reel_video(item, mp4_path)
+            draft["reel"] = reel_info
+            print(f"Rendered 9:16 Reel ({reel_info['duration_sec']}s): {mp4_path}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"Reel render failed ({exc}); falling back to Deal Card photo.", file=sys.stderr)
+            target_mode = "photo"
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     log_path = LOG_DIR / f"{stamp}_{item['itemid']}.json"
 
     if args.publish and not args.dry_run:
-        print("[3/3] Publishing to JayLab Facebook Page...")
-        pub = fb_poster.publish_to_page(
-            message=draft["caption"],
-            image=draft["image"],
-            first_comment=draft["first_comment"],
-        )
+        print(f"[3/3] Publishing ({target_mode}) to JayLab Facebook Page...")
+        if target_mode == "reel" and reel_info:
+            try:
+                pub = fb_poster.publish_reel_to_page(
+                    video_path=reel_info["mp4_path"],
+                    description=draft["caption"],
+                    first_comment=draft["first_comment"],
+                )
+            except Exception as exc:  # noqa: BLE001
+                print(f"Reel upload failed ({exc}); falling back to Deal Card photo.", file=sys.stderr)
+                pub = fb_poster.publish_to_page(
+                    message=draft["caption"],
+                    image=draft["image"],
+                    first_comment=draft["first_comment"],
+                )
+        else:
+            pub = fb_poster.publish_to_page(
+                message=draft["caption"],
+                image=draft["image"],
+                first_comment=draft["first_comment"],
+            )
         draft["published"] = pub
         history.setdefault("posted_itemids", []).append(item["itemid"])
         history.setdefault("history", []).append({
             "itemid": item["itemid"],
             "title": item["title"],
+            "mode": target_mode,
             "post_id": pub.get("post_id", ""),
             "post_url": pub.get("post_url", ""),
             "posted_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),

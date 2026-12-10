@@ -103,8 +103,10 @@ def draft_fb_post(
     link_mode: str,
     worker_name: str | None,
     style: str = "lab_review",
+    image_urls: list[str] | None = None,
+    polish_with_critic: bool = True,
 ) -> dict[str, Any]:
-    """Generate a natural Facebook Page post draft, Deal Card headline, and first-comment text."""
+    """Generate a high-converting Facebook Page post draft (with Vision + Opus polish when available)."""
     subai.load_dotenv(ROOT_DIR / ".env")
     subai.load_dotenv(ROOT_DIR.parent / "ai-team-cli" / ".env")
     subai_cfg = subai.load_config(SUBAI_DIR / "workers.json")
@@ -113,9 +115,15 @@ def draft_fb_post(
     worker = worker_name or app_cfg["workers"]["social_post"]
     style_guide = COPY_STYLES.get(style, COPY_STYLES["lab_review"])
     cta_instruction = (
-        "ปิดท้ายอย่างเป็นธรรมชาติชวนไปเช็กโปร/กดพิกัดในคอมเมนต์แรก (เช่น 'แปะพิกัดร้านแท้ไว้ให้ในคอมเมนต์แรก เผื่อใครอยากลองกดเช็กโค้ดลดเพิ่มครับ 👇') ห้ามใส่ URL ในแคปชัน"
+        "ปิดท้ายอย่างเป็นธรรมชาติชวนกดเช็กราคา/เก็บโค้ดลดเพิ่มในคอมเมนต์แรก (ห้ามใส่ URL ในแคปชัน)"
         if link_mode == "comment"
         else "ปิดด้วย CTA ชวนเช็กโปรพร้อมวาง {{AFFILIATE_LINK}} ไว้ 1 จุด"
+    )
+
+    vision_hint = (
+        "ดูรายละเอียดจริงจากรูปสินค้าที่แนบมาด้วย (ดีไซน์, สี, พอร์ต, ความน่าใช้) แล้วหยิบจุดที่เห็นจริงมาเล่าให้คนอ่านรู้สึกว่าเพจส่องของจริงมาแล้ว\n"
+        if image_urls
+        else ""
     )
 
     prompt = (
@@ -123,32 +131,72 @@ def draft_fb_post(
         f"สินค้า Shopee: {title}\n"
         f"ราคาอ้างอิง: {price or 'ไม่ระบุ'}\n"
         f"ข้อมูลสินค้า: {note or 'เน้นความคุ้มค่า ใช้งานได้จริง รีวิวดี'}\n\n"
+        f"{vision_hint}"
         f"รูปแบบการเขียนรอบนี้:\n{style_guide}\n\n"
-        "ข้อบังคับสำคัญ:\n"
-        "1. บรรทัดแรกสุดให้ขึ้นต้นด้วย `CARD_HEADLINE: ` ตามด้วยพาดหัวสั้นๆ 4-7 คำสำหรับใส่บนรูปโปรโมท (อ่านปุ๊บรู้เลยว่าคืออะไรและคุ้มยังไง)\n"
-        "2. ตั้งแต่บรรทัดที่ 2 เป็นต้นไปให้เขียนตัวแคปชัน Facebook จริง\n"
-        "3. ห้ามใส่คำกำกับโครงสร้างอย่าง 'Hook:', 'ปัญหา:', 'Soft CTA:' และห้ามแต่งตัวเลขสเปกที่ไม่ปรากฏในข้อมูล\n"
-        "4. ห้ามอ้างว่าสินค้าเป็นของแบรนด์ JayLab (ให้เขียนในฐานะผู้คัดเลือก/แนะนำสินค้าเท่านั้น) และห้ามเปลี่ยนประเภทของร้าน (เช่น Preferred shop ห้ามเขียนเป็น Official shop)\n"
-        f"5. {cta_instruction}\n"
-        "6. ปิดท้ายด้วยแฮชแท็ก 3-4 คำพอ"
+        "หลักจิตวิทยาการขายบน Facebook (ทำให้คนอยากกดดูต่อและกดซื้อจริง):\n"
+        "- 2 บรรทัดแรก (ก่อนปุ่ม 'ดูเพิ่มเติม') ต้องหยุดนิ้วทันที: เปิดด้วยปัญหาที่คนเจอประจำ หรือความคุ้มค่าที่คาดไม่ถึง\n"
+        "- อธิบายว่า 'เหมาะกับใคร / ชีวิตดีขึ้นยังไง' ให้เห็นภาพการใช้งานจริง (ไม่ใช่อ่านสเปกแห้งๆ)\n"
+        "- ใส่ความจริงใจ: บอกข้อสังเกตหรือข้อจำกัดเล็กๆ 1 อย่าง (เช่น เหมาะกับงานเบา/ห้องขนาดเล็ก ฯลฯ) เพื่อเพิ่มความน่าเชื่อถือ 10 เท่า\n"
+        "- เทียบราคาโปรกับมูลค่าที่ได้ (เช่น ราคาไม่กี่ร้อย / ตกวันละไม่กี่บาท) ให้ตัดสินใจซื้อง่าย\n\n"
+        "รูปแบบผลลัพธ์ที่บังคับ:\n"
+        "1. บรรทัดที่ 1: `CARD_HEADLINE: ` ตามด้วยพาดหัวสั้นคมๆ 4-7 คำสำหรับใส่บนรูปโปรโมท\n"
+        "2. บรรทัดที่ 2: `CARD_BADGE: ` ตามด้วยจุดขายสั้นๆ 1 บรรทัด (ไม่เกิน 40 ตัวอักษร เช่น 'มอก.แท้ · มี USB+PD · รีวิว 4.88★')\n"
+        "3. ตั้งแต่บรรทัดที่ 3 เป็นต้นไป: ตัวแคปชัน Facebook จริง\n"
+        "4. ห้ามใส่หัวข้อกำกับอย่าง 'Hook:', 'ปัญหา:', 'Soft CTA:' และห้ามแต่งตัวเลขสเปกที่ไม่ปรากฏในข้อมูล/รูปภาพ\n"
+        "5. ห้ามอ้างว่าสินค้าเป็นของแบรนด์ JayLab (เขียนในฐานะเพจผู้คัดเลือก/แนะนำเท่านั้น) และห้ามเปลี่ยนประเภทของร้าน (Preferred ห้ามเขียนเป็น Official)\n"
+        f"6. {cta_instruction}\n"
+        "7. ปิดท้ายด้วยแฮชแท็ก 3-4 คำพอ"
     )
 
-    res = subai.run_worker_task(subai_cfg, worker_name=worker, prompt=prompt, temperature=0.8)
+    res = subai.run_worker_task(
+        subai_cfg,
+        worker_name=worker,
+        prompt=prompt,
+        temperature=0.8,
+        image_urls=image_urls,
+    )
     raw = res["content"].strip()
 
     card_headline = title[:42]
-    lines = raw.splitlines()
-    if lines and lines[0].strip().upper().startswith("CARD_HEADLINE:"):
-        card_headline = lines[0].split(":", 1)[1].strip().strip('"').strip("'")
-        body = "\n".join(lines[1:]).strip()
-    else:
-        body = raw
+    card_badge = ""
+    body_lines: list[str] = []
+    for line in raw.splitlines():
+        s = line.strip()
+        if s.upper().startswith("CARD_HEADLINE:") and card_headline == title[:42]:
+            card_headline = s.split(":", 1)[1].strip().strip('"').strip("'")
+        elif s.upper().startswith("CARD_BADGE:") and not card_badge:
+            card_badge = s.split(":", 1)[1].strip().strip('"').strip("'")
+        else:
+            body_lines.append(line)
+    body = "\n".join(body_lines).strip()
+
+    # Pass 2: Polish with Claude Opus 5.5 critic if ANTHROPIC_API_KEY is available
+    used_model = res["model"]
+    if polish_with_critic and os.environ.get("ANTHROPIC_API_KEY", "").strip() and "claude-critic" in subai_cfg.get("workers", {}):
+        critic_prompt = (
+            f"สินค้า: {title} | ราคา: {price or '-'}\n"
+            f"ร่างแคปชัน:\n{body}\n\n"
+            "งานของคุณ (บรรณาธิการสาย Conversion): เกลาร่างแคปชันนี้ให้ 'ชวนซื้อขึ้นอีก 2 เท่า' โดย:\n"
+            "1. ปรับ 2 บรรทัดแรก (ก่อนปุ่ม ดูเพิ่มเติม) ให้น่าอยากรู้อยากเห็นหรือโดนใจคนไทยที่สุด\n"
+            "2. ตัดคำเยิ่นเย้อหรือภาษาที่ดูเหมือน AI แปลตรงตัวออกให้หมด ให้เหมือนคนไทยเล่าให้เพื่อนฟังจริงๆ\n"
+            "3. รักษาข้อเท็จจริง ราคา และข้อสังเกตเดิมไว้ครบ ห้ามแต่งตัวเลขหรือสเปกเพิ่ม ห้ามใส่คำว่า 'Hook:' หรือ URL\n"
+            "4. ตอบกลับมาเฉพาะข้อความแคปชันที่เกลาเสร็จแล้วเท่านั้น (ไม่ต้องอธิบายเพิ่ม)"
+        )
+        try:
+            c_res = subai.run_worker_task(subai_cfg, worker_name="claude-critic", prompt=critic_prompt, max_tokens=1000)
+            polished = c_res["content"].strip()
+            if len(polished) >= 80:
+                body = polished
+                used_model = f"{res['model']} -> {c_res['model']}"
+        except Exception:  # noqa: BLE001
+            pass
 
     disclosure = app_cfg.get("disclosure_text", "")
     if link_mode == "comment":
         caption = body.replace("{{AFFILIATE_LINK}}", "").strip()
         first_comment = (
-            f"พิกัดร้านแท้ Shopee เช็กราคา/เก็บโค้ดลดเพิ่มตรงนี้ได้เลยครับ 👇\n{url}\n\n({disclosure})"
+            f"พิกัดร้านแท้ Shopee (กดเข้าไปเช็กโปร + เก็บโค้ดส่งฟรี/โค้ดลดเพิ่มหน้าแอปได้เลยนะครับ) 👇\n"
+            f"{url}\n\n({disclosure})"
         )
     else:
         if "{{AFFILIATE_LINK}}" in body:
@@ -164,9 +212,10 @@ def draft_fb_post(
         "title": title,
         "style": style,
         "card_headline": card_headline,
+        "card_badge": card_badge,
         "link_mode": link_mode,
         "worker": worker,
-        "model": res["model"],
+        "model": used_model,
         "caption": caption,
         "first_comment": first_comment,
     }

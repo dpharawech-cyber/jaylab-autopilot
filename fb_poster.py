@@ -152,6 +152,83 @@ def publish_to_page(
     }
 
 
+def publish_reel_to_page(
+    video_path: str | pathlib.Path,
+    description: str,
+    first_comment: str | None = None,
+) -> dict[str, Any]:
+    """Publish a 9:16 MP4 Reel to the Facebook Page via Meta Graph API 3-phase upload."""
+    page_id, token = get_fb_credentials()
+    vp = pathlib.Path(video_path)
+    if not vp.is_file():
+        raise FileNotFoundError(f"Reel video not found: {vp}")
+
+    # Phase 1: Start upload session
+    start_res = graph_request(
+        f"{page_id}/video_reels",
+        params={"upload_phase": "start", "access_token": token},
+        method="POST",
+    )
+    video_id = start_res.get("video_id", "")
+    upload_url = start_res.get("upload_url", "")
+    if not video_id or not upload_url:
+        raise RuntimeError(f"Failed to start Reel upload: {start_res}")
+
+    # Phase 2: Upload raw MP4 binary
+    video_bytes = vp.read_bytes()
+    req = urllib.request.Request(
+        upload_url,
+        data=video_bytes,
+        headers={
+            "Authorization": f"OAuth {token}",
+            "offset": "0",
+            "file_size": str(len(video_bytes)),
+            "Content-Type": "application/octet-stream",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            upload_res = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Reel binary upload HTTP {exc.code}: {err_body}") from exc
+    if not upload_res.get("success", True):
+        raise RuntimeError(f"Reel binary upload failed: {upload_res}")
+
+    # Phase 3: Finish & publish Reel
+    finish_res = graph_request(
+        f"{page_id}/video_reels",
+        params={
+            "upload_phase": "finish",
+            "video_id": video_id,
+            "video_state": "PUBLISHED",
+            "description": description,
+            "access_token": token,
+        },
+        method="POST",
+    )
+
+    comment_res = None
+    if first_comment and video_id:
+        try:
+            comment_res = graph_request(
+                f"{video_id}/comments",
+                params={"message": first_comment, "access_token": token},
+                method="POST",
+            )
+        except Exception:  # noqa: BLE001
+            comment_res = None
+
+    return {
+        "post_id": video_id,
+        "video_id": video_id,
+        "finish": finish_res,
+        "comment_id": comment_res.get("id") if comment_res else None,
+        "post_url": f"https://www.facebook.com/reel/{video_id}" if video_id else "",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="fb_poster", description="Facebook Page Graph API poster")
     sub = parser.add_subparsers(dest="command", required=True)

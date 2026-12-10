@@ -32,10 +32,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Thai fonts for Deal Card rendering
+      - name: Install Thai fonts and media tools for Deal Card & Reels
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-thai-tlwg > /dev/null
+          sudo apt-get install -y -qq fonts-thai-tlwg ffmpeg > /dev/null
+          pip install -q edge-tts pillow
           which google-chrome || which chromium || true
 
       - name: Run JayLab Autopilot
@@ -50,9 +51,9 @@ jobs:
           ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            python -u autopilot.py --max-mb 120 --dry-run
+            python -u autopilot.py --max-mb 80 --mode auto --dry-run
           else
-            python -u autopilot.py --max-mb 120 --publish
+            python -u autopilot.py --max-mb 80 --mode auto --publish
           fi
 
       - name: Commit updated posted_history.json

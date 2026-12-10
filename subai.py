@@ -99,6 +99,24 @@ def http_json(
     raise RuntimeError(f"Failed request to {url} after {retries} attempts")
 
 
+def _fetch_image_b64(url: str) -> tuple[str, str] | None:
+    """Download an image URL (with size cap) and return (media_type, base64_str)."""
+    import base64
+
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            ct = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip().lower()
+            raw = resp.read(3 * 1024 * 1024)
+        if not raw:
+            return None
+        if ct not in ("image/jpeg", "image/png", "image/gif", "image/webp"):
+            ct = "image/jpeg"
+        return ct, base64.b64encode(raw).decode("ascii")
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def run_worker_task(
     cfg: dict[str, Any],
     worker_name: str,
@@ -107,6 +125,7 @@ def run_worker_task(
     system_override: str | None = None,
     temperature: float = 0.7,
     max_tokens: int | None = None,
+    image_urls: list[str] | None = None,
 ) -> dict[str, Any]:
     """Execute a single chat completion request for a named worker."""
     workers = cfg.get("workers", {})
@@ -133,10 +152,24 @@ def run_worker_task(
     system_msg = system_override if system_override is not None else w.get("system", "")
 
     if p_cfg.get("api_type") == "anthropic":
+        user_content: Any = prompt
+        if image_urls:
+            blocks_in: list[dict[str, Any]] = []
+            for img_u in image_urls[:2]:
+                fetched = _fetch_image_b64(img_u)
+                if fetched:
+                    mt, b64 = fetched
+                    blocks_in.append({
+                        "type": "image",
+                        "source": {"type": "base64", "media_type": mt, "data": b64},
+                    })
+            if blocks_in:
+                blocks_in.append({"type": "text", "text": prompt})
+                user_content = blocks_in
         payload: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens or 1500,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": [{"role": "user", "content": user_content}],
         }
         if system_msg:
             payload["system"] = system_msg

@@ -43,8 +43,14 @@
     "claude-copywriter": {
       "provider": "anthropic",
       "model": "claude-sonnet-5-5",
-      "description": "Claude Sonnet 5.5 for natural Thai copywriting, product selection, and video scripts.",
+      "description": "Claude Sonnet 5.5 for natural Thai copywriting, Vision product inspection, and scripts.",
       "system": "You are a sharp, authentic Thai product curator and copywriter for JayLab. Write natural, trustworthy Thai without robotic bullet spam."
+    },
+    "claude-critic": {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "description": "Claude Opus 5.5 conversion editor that polishes hooks and copy for maximum click-through.",
+      "system": "You are a top Thai social commerce conversion editor. Sharpen hooks and make copy genuinely persuasive yet honest."
     },
     "claude-fast": {
       "provider": "anthropic",

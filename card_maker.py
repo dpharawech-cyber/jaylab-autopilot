@@ -43,16 +43,28 @@ def build_card_html(
     rating: float,
     sold: int,
     shop_type: str,
+    extra_images: list[str] | None = None,
+    badge_text: str = "",
 ) -> str:
-    """Build self-contained HTML for a 1080x1080 JayLab Deal Card."""
+    """Build self-contained HTML for a 1080x1080 JayLab Deal Card (supports multi-angle showcase)."""
     hl = html.escape(headline.strip()[:65])
     img_esc = html.escape(image_url)
+    thumbs = [u for u in (extra_images or []) if u and u != image_url][:2]
     shop_badge = "Official Mall" if shop_type == "Official" else ("ร้านแนะนำ" if shop_type == "Preferred" else "คัดแล้ว")
     discount_badge = f"ลด {discount_pct}%" if discount_pct >= 5 else "ดีลคุ้ม"
     orig_html = (
         f'<span class="orig-price">฿{orig_price:,.0f}</span>'
         if orig_price > sale_price
         else ""
+    )
+    thumbs_html = ""
+    if thumbs:
+        imgs_markup = "".join(f'<div class="thumb-box"><img src="{html.escape(u)}" alt="angle" /></div>' for u in thumbs)
+        thumbs_html = f'<div class="thumbs-col">{imgs_markup}</div>'
+    reason_chip = (
+        f'<div class="stat-chip"><span class="check">⚡</span> {html.escape(badge_text[:36])}</div>'
+        if badge_text.strip()
+        else '<div class="stat-chip"><span class="check">👇</span> พิกัดร้านแท้ในคอมเมนต์</div>'
     )
 
     return f"""<!doctype html>
@@ -133,14 +145,48 @@ def build_card_html(
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 16px;
     padding: 20px;
     box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
   }}
-  .image-stage img {{
+  .hero-wrap {{
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }}
+  .hero-wrap img {{
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
     border-radius: 18px;
+  }}
+  .thumbs-col {{
+    width: 220px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex-shrink: 0;
+  }}
+  .thumb-box {{
+    flex: 1;
+    background: #f8fafc;
+    border: 2px solid #e2e8f0;
+    border-radius: 20px;
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }}
+  .thumb-box img {{
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 12px;
   }}
   .price-tag {{
     position: absolute;
@@ -220,7 +266,8 @@ def build_card_html(
     </div>
 
     <div class="image-stage">
-      <img src="{img_esc}" alt="product" />
+      <div class="hero-wrap"><img src="{img_esc}" alt="product" /></div>
+      {thumbs_html}
       <div class="price-tag">
         <div class="sale-price">฿{sale_price:,.0f}</div>
         {orig_html}
@@ -232,7 +279,7 @@ def build_card_html(
       <div class="stats">
         <div class="stat-chip"><span class="star">★</span> {rating:.2f}/5</div>
         <div class="stat-chip"><span class="check">✓</span> ขายแล้ว {sold:,}+ ชิ้น</div>
-        <div class="stat-chip"><span class="check">👇</span> พิกัดร้านแท้ในคอมเมนต์</div>
+        {reason_chip}
       </div>
     </div>
   </div>
@@ -245,6 +292,7 @@ def render_deal_card(
     item: dict[str, Any],
     headline: str,
     out_path: pathlib.Path,
+    badge_text: str = "",
 ) -> pathlib.Path | None:
     """Render a 1080x1080 PNG deal card; returns out_path on success or None if unavailable."""
     browser = find_browser_binary()
@@ -261,6 +309,8 @@ def render_deal_card(
         rating=float(item.get("item_rating") or 4.8),
         sold=int(item.get("item_sold") or 0),
         shop_type=str(item.get("shop_type") or "Standard"),
+        extra_images=item.get("images") or [],
+        badge_text=badge_text,
     )
 
     with tempfile.TemporaryDirectory(prefix="jaylab_card_") as tmp_dir:
